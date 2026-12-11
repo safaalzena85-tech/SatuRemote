@@ -1,0 +1,18 @@
+{
+  "name": "saturemote",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Remote TV dan AC untuk HP. PWA + hub Node.js tanpa dependensi.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "icons": "node tools/make-icons.js",
+    "fake-roku": "node tools/fake-roku.js",
+    "test": "node tools/smoke-test.js",
+    "test:ws": "node tools/ws-test.js"
+  },
+  "engines": {
+    "node": ">=18.17.0"
+  }
+}
