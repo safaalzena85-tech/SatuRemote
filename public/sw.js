@@ -1,7 +1,7 @@
 /* SatuRemote service worker — shell cache agar aplikasi tetap terbuka tanpa jaringan */
 'use strict';
 
-const VERSION = 'saturemote-v2';
+const VERSION = 'saturemote-v3';
 const SHELL = [
   '/',
   '/index.html',
@@ -13,6 +13,7 @@ const SHELL = [
   '/js/ac.js',
   '/js/devices.js',
   '/js/info.js',
+  '/js/vendor/qrcode.js',
   '/manifest.webmanifest',
   '/icons/icon-192.png',
   '/icons/icon-512.png',

@@ -1,6 +1,71 @@
-import { icon, esc } from './ui.js';
+import { icon, esc, toast } from './ui.js';
+import qrcode from './vendor/qrcode.js';
+
+function isLanHost(host) {
+  return (
+    /^10\./.test(host) ||
+    /^192\.168\./.test(host) ||
+    /^172\.(1[6-9]|2\d|3[01])\./.test(host) ||
+    /\.local$/i.test(host)
+  );
+}
+
+function hubUrls(app) {
+  const list = [];
+  try {
+    const host = location.hostname;
+    if (host !== 'localhost' && host !== '127.0.0.1' && isLanHost(host)) list.push(location.origin);
+  } catch {
+    /* ignore */
+  }
+  for (const address of app.snapshot?.hub?.addresses || []) list.push(address);
+  return [...new Set(list)];
+}
+
+function qrDataUrl(url) {
+  try {
+    const qr = qrcode(0, 'M');
+    qr.addData(url);
+    qr.make();
+    return qr.createDataURL(6, 4);
+  } catch {
+    return '';
+  }
+}
+
+function copyText(text) {
+  const fallback = () => {
+    const helper = document.createElement('textarea');
+    helper.value = text;
+    helper.setAttribute('readonly', '');
+    helper.className = 'copy-helper';
+    document.body.appendChild(helper);
+    helper.select();
+    let ok = false;
+    try {
+      ok = document.execCommand('copy');
+    } catch {
+      ok = false;
+    }
+    document.body.removeChild(helper);
+    toast(ok ? 'Alamat disalin' : `Salin manual: ${text}`, ok ? 'success' : 'error', ok ? 2200 : 5000);
+  };
+
+  if (navigator.clipboard && window.isSecureContext) {
+    navigator.clipboard.writeText(text).then(
+      () => toast('Alamat disalin', 'success', 2200),
+      fallback
+    );
+    return;
+  }
+  fallback();
+}
 
 export function renderInfo(root, app) {
+  const urls = hubUrls(app);
+  const primary = urls[0] || location.origin;
+  const qr = qrDataUrl(primary);
+  const otherUrls = urls.filter((url) => url !== primary);
   const snapshot = app.snapshot;
   const version = snapshot?.app?.version || '1.0.0';
   const devices = app.devices;
@@ -19,6 +84,22 @@ export function renderInfo(root, app) {
         <div><strong>${devices.length}</strong><span>perangkat</span></div>
         <div><strong>${devices.filter((device) => device.kind === 'tv').length}</strong><span>TV</span></div>
         <div><strong>${devices.filter((device) => device.kind === 'ac').length}</strong><span>AC</span></div>
+      </div>
+    </div>
+
+    <div class="card wap-card">
+      <h2>Buka di HP</h2>
+      <p class="muted small">Tidak perlu instal aplikasi. Cukup buka alamat hub di browser HP yang tersambung ke Wi-Fi yang sama. Scan kode QR di bawah dengan kamera HP.</p>
+      <div class="wap-grid">
+        ${qr ? `<div class="wap-qr"><img src="${qr}" alt="Kode QR untuk membuka SatuRemote di HP" width="200" height="200" /></div>` : ''}
+        <div class="wap-links">
+          <div class="wap-url">
+            <code>${esc(primary)}</code>
+            <button type="button" class="wap-copy" data-copy="${esc(primary)}">Salin</button>
+          </div>
+          ${otherUrls.length ? `<ul class="wap-list">${otherUrls.map((url) => `<li><code>${esc(url)}</code><button type="button" class="wap-copy" data-copy="${esc(url)}">Salin</button></li>`).join('')}</ul>` : ''}
+          <p class="muted tiny">Ingin seperti aplikasi? Di Android pilih ⋮ → <em>Tambahkan ke layar utama</em>. Di iPhone ketuk Bagikan → <em>Tambahkan ke Layar Utama</em>.</p>
+        </div>
       </div>
     </div>
 
@@ -109,6 +190,11 @@ export function renderInfo(root, app) {
     <p class="footer-note">SatuRemote v${esc(version)} · dibuat untuk jaringan lokal rumah</p>`;
 
   root.onclick = (event) => {
+    const copyButton = event.target.closest('[data-copy]');
+    if (copyButton) {
+      copyText(copyButton.dataset.copy);
+      return;
+    }
     if (event.target.closest('[data-action="refresh"]')) app.refresh();
   };
 }

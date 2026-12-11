@@ -61,7 +61,11 @@ $env:PORT=4101; node server.js
 PORT=4101 node server.js
 ```
 
-## Memasang di HP (PWA)
+## Buka sebagai web app (WAP)
+
+SatuRemote adalah **aplikasi web (WAP)** — tidak perlu unduh APK. Cukup ketik alamat hub di browser HP, atau buka tab **Info** lalu **scan kode QR "Buka di HP"** dari kamera HP. Selama hub menyala dan HP satu Wi-Fi, aplikasi langsung bisa dipakai.
+
+## Memasang di HP (PWA, opsional)
 
 1. Pastikan HP membuka alamat **Jaringan** hub (bukan `localhost`).
 2. **Android (Chrome/Edge):** menu ⋮ → **Tambahkan ke layar utama** / **Instal aplikasi**.

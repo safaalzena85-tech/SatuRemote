@@ -1867,3 +1867,103 @@ code {
     transition-duration: 0.001ms !important;
   }
 }
+
+/* ------------------------------ buka di hp ------------------------------- */
+
+.wap-card h2 {
+  margin-bottom: 4px;
+}
+
+.wap-grid {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+  margin-top: 12px;
+}
+
+.wap-qr {
+  display: grid;
+  place-items: center;
+  padding: 10px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+
+.wap-qr img {
+  display: block;
+  width: 176px;
+  height: 176px;
+  image-rendering: pixelated;
+}
+
+.wap-links {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.wap-url,
+.wap-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  background: var(--key);
+  border: 1px solid var(--line);
+  border-radius: 11px;
+}
+
+.wap-url code,
+.wap-list code {
+  flex: 1;
+  min-width: 0;
+  font-size: 12.5px;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.wap-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 6px;
+  list-style: none;
+}
+
+.wap-copy {
+  flex-shrink: 0;
+  padding: 6px 10px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text);
+  background: transparent;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+}
+
+.wap-copy:hover {
+  background: var(--line);
+}
+
+.wap-links .tiny {
+  margin-top: 10px;
+  line-height: 1.5;
+}
+
+.copy-helper {
+  position: fixed;
+  top: -1000px;
+  left: -1000px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+@media (max-width: 420px) {
+  .wap-grid {
+    justify-content: center;
+  }
+  .wap-links {
+    flex-basis: 100%;
+  }
+}

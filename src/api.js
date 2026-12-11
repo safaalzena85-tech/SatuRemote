@@ -4,7 +4,7 @@ const { config } = require('./config');
 const store = require('./store');
 const drivers = require('./drivers');
 const { discover } = require('./discovery');
-const { randomId, sleep, sendJson, sendError, readJson, cleanText, cleanHost, normalizeMac } = require('./util');
+const { randomId, sleep, sendJson, sendError, readJson, cleanText, cleanHost, normalizeMac, lanAddresses } = require('./util');
 
 const learnJobs = new Map();
 
@@ -28,6 +28,10 @@ function snapshot() {
   return {
     ok: true,
     app: { name: config.appName, version: config.version },
+    hub: {
+      port: config.port,
+      addresses: lanAddresses().map((entry) => `http://${entry.address}:${config.port}`)
+    },
     preferences: store.preferencesRef,
     devices: store.list().map(deviceView),
     drivers: drivers.list()
