@@ -107,7 +107,9 @@ function serveCa(req, res) {
 function serveInstallPage(req, res) {
   const host = hostOf(req);
   const secureUrl = `https://${host}:${config.port}/`;
-  const caUrl = `http://${host}:${config.port}/ca.crt`;
+  const caVersion = fs.existsSync(config.caFile) ? Math.floor(fs.statSync(config.caFile).mtimeMs) : 0;
+  const caPath = `/ca.crt?v=${caVersion}`;
+  const caUrl = `http://${host}:${config.port}${caPath}`;
   const active = config.httpsActive;
 
   securityHeaders(res);
@@ -127,15 +129,31 @@ function serveInstallPage(req, res) {
     <h1>Pasang di HP</h1>
     ${
       active
-        ? `<p class="muted small">Agar Chrome menampilkan tombol <strong>Instal aplikasi</strong>, hub harus dibuka lewat HTTPS. Ikuti tiga langkah berikut sekali saja.</p>
-    <ol class="support-list pasang-steps">
-      <li><a href="/ca.crt">Unduh sertifikat CA</a> lalu instal di HP sebagai sertifikat CA.</li>
-      <li>Buka <a href="${secureUrl}">${secureUrl}</a>.</li>
-      <li>Di Chrome, buka menu browser lalu pilih <strong>Instal aplikasi</strong>.</li>
+        ? `<p class="muted small">Ikuti langkah berikut <strong>sekali saja</strong>. Setelah sertifikat dipercaya, Chrome menampilkan tombol <strong>Instal aplikasi</strong>.</p>
+    <ol class="pasang-steps">
+      <li>
+        <strong>Unduh sertifikat CA</strong>
+        <p class="muted small">Berkas akan tersimpan di folder <strong>Download</strong> dengan nama <code>saturemote-ca.crt</code>.</p>
+        <p><a class="btn primary" href="${caPath}">Unduh sertifikat CA</a></p>
+      </li>
+      <li>
+        <strong>Instal sebagai sertifikat CA</strong>
+        <p class="muted small">Di Setelan HP, cari <strong>Instal sertifikat</strong> / <strong>Install certificate</strong>, lalu pilih <strong>Sertifikat CA</strong> / <strong>CA certificate</strong>. Jangan pilih &ldquo;VPN and app user certificate&rdquo;.</p>
+        <p><a class="btn" href="intent:#Intent;action=android.settings.SECURITY_SETTINGS;end">Coba buka Setelan Keamanan</a></p>
+        <details class="pasang-brand"><summary>Android / Pixel</summary><p>Setelan &rarr; Keamanan &amp; privasi &rarr; Setelan keamanan lainnya &rarr; Enkripsi &amp; kredensial &rarr; Instal sertifikat &rarr; <strong>Sertifikat CA</strong> &rarr; Instal tetap.</p></details>
+        <details class="pasang-brand"><summary>Samsung</summary><p>Setelan &rarr; Biometrik dan keamanan &rarr; Setelan keamanan lainnya &rarr; Instal dari penyimpanan perangkat &rarr; <strong>Sertifikat CA</strong> &rarr; Instal tetap.</p></details>
+        <details class="pasang-brand"><summary>Xiaomi / Redmi</summary><p>Setelan &rarr; Sandi &amp; keamanan &rarr; Privasi &rarr; Izin khusus &rarr; Instal sertifikat &rarr; <strong>Sertifikat CA</strong>.</p></details>
+        <details class="pasang-brand"><summary>Oppo / Realme / vivo</summary><p>Setelan &rarr; Keamanan/Privasi &rarr; Keamanan sistem &rarr; Enkripsi &amp; kredensial &rarr; Instal sertifikat &rarr; <strong>Sertifikat CA</strong>.</p></details>
+        <p class="muted tiny">Jika diminta PIN/pola, masukkan. Android mewajibkan kunci layar untuk memasang sertifikat CA.</p>
+      </li>
+      <li>
+        <strong>Buka aplikasi versi aman</strong>
+        <p class="muted small">Tutup Chrome (atau restart HP), lalu buka <a href="${secureUrl}">${secureUrl}</a>. Peringatan sertifikat seharusnya sudah hilang.</p>
+        <p class="muted small">Cek di Setelan &rarr; Keamanan &rarr; <strong>Trusted credentials</strong> &rarr; tab <strong>User</strong> &rarr; <strong>SatuRemote Local CA</strong>.</p>
+        <p><a class="btn primary" href="${secureUrl}">Lanjut ke aplikasi</a></p>
+      </li>
     </ol>
-    <p class="muted small"><strong>Android:</strong> Setelan &rarr; Keamanan &rarr; Enkripsi &amp; kredensial &rarr; Instal sertifikat &rarr; Sertifikat CA.<br>
-    <strong>iPhone:</strong> buka berkas, Setelan &rarr; Umum &rarr; VPN &amp; Perangkat &rarr; Instal, lalu aktifkan di Certificate Trust Settings.</p>
-    <p><a class="btn primary" href="${secureUrl}">Lanjut ke aplikasi</a></p>`
+    <p class="muted small">Terakhir, di Chrome buka menu &#8942; &rarr; <strong>Instal aplikasi</strong>.</p>`
         : `<p class="muted small">Mode aman belum aktif. Jalankan perintah berikut di komputer, lalu muat ulang halaman ini:</p>
     <div class="hub-address"><code>node tools/make-cert.js</code></div>
     <p class="muted small">Setelah sertifikat dibuat, jalankan ulang hub (<code>node server.js</code>).</p>`
@@ -150,6 +168,17 @@ function serveInstallPage(req, res) {
   res.end(html);
 }
 
+const LOG_PATHS = new Set(['/', '/pasang', '/ca.crt', '/manifest.webmanifest', '/sw.js', '/api/health']);
+
+function logRequest(req, url) {
+  if (!LOG_PATHS.has(url.pathname)) return;
+  const secure = req.socket.encrypted ? 'https' : 'http';
+  const ua = String(req.headers['user-agent'] || '').slice(0, 70);
+  console.log(
+    `[req] ${new Date().toISOString()} ${req.method} ${secure} host=${req.headers.host || '-'} path=${url.pathname} ip=${req.socket.remoteAddress} ua=${ua}`
+  );
+}
+
 async function handleApp(req, res) {
   let url;
   try {
@@ -157,6 +186,7 @@ async function handleApp(req, res) {
   } catch {
     return sendError(res, 400, 'Permintaan tidak valid');
   }
+  logRequest(req, url);
 
   if (!isAllowed(req)) {
     return sendError(res, 403, 'Akses hanya dari jaringan lokal. Set ALLOW_REMOTE=1 bila perlu.');
@@ -215,7 +245,15 @@ const httpsServer = haveCerts
       handleApp
     )
   : null;
-if (httpsServer) tune(httpsServer);
+if (httpsServer) {
+  tune(httpsServer);
+  httpsServer.on('tlsClientError', (err, socket) => {
+    console.log(`[tls] ${new Date().toISOString()} error=${err.code || err.message} ip=${socket.remoteAddress}`);
+  });
+  httpsServer.on('secureConnection', (socket) => {
+    console.log(`[tls] ${new Date().toISOString()} ok ip=${socket.remoteAddress}`);
+  });
+}
 
 // Satu port melayani HTTP dan HTTPS: byte pertama TLS (0x16) diarahkan ke
 // server HTTPS, sisanya ke HTTP. Dengan begitu alamat lama tetap jalan dan

@@ -10,10 +10,41 @@
 }
 
 .pasang-steps {
-  padding-left: 18px;
-  line-height: 1.7;
+  margin: 16px 0 18px;
+  padding-left: 20px;
+  line-height: 1.6;
 }
 
-.pasang-steps li {
-  margin-bottom: 8px;
+.pasang-steps > li {
+  margin-bottom: 22px;
+}
+
+.pasang-steps > li > strong {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 16px;
+}
+
+.pasang-steps .btn {
+  margin-top: 8px;
+}
+
+.pasang-brand {
+  margin: 8px 0;
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card-2);
+}
+
+.pasang-brand summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.pasang-brand p {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.55;
 }

@@ -77,7 +77,10 @@ function main() {
       '-key', caKey,
       '-sha256', '-days', '3650',
       '-out', caCrt,
-      '-subj', '/CN=SatuRemote Local CA/O=SatuRemote'
+      '-subj', '/CN=SatuRemote Local CA/O=SatuRemote',
+      '-addext', 'basicConstraints=critical,CA:TRUE',
+      '-addext', 'keyUsage=critical,keyCertSign,cRLSign',
+      '-addext', 'subjectKeyIdentifier=hash'
     ]);
   } else {
     console.log('CA lokal sudah ada, dipakai ulang.');
