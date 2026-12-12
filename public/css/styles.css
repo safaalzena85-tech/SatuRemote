@@ -1967,3 +1967,31 @@ code {
     flex-basis: 100%;
   }
 }
+
+/* ------------------------------ tombol instal ---------------------------- */
+
+.install-fab {
+  position: fixed;
+  left: 50%;
+  bottom: calc(78px + env(safe-area-inset-bottom, 0px));
+  z-index: 40;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 11px 18px;
+  font-size: 13px;
+  font-weight: 650;
+  color: #fff;
+  background: linear-gradient(135deg, #2f7cf6, #1d5fd6);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 999px;
+  box-shadow: 0 12px 30px rgba(20, 60, 140, 0.45);
+  transform: translateX(-50%);
+}
+.install-fab:active {
+  transform: translateX(-50%) scale(0.97);
+}
+
+.install-fab[hidden] {
+  display: none;
+}

@@ -1,0 +1,19 @@
+/* Halaman /pasang (panduan instalasi) */
+
+.pasang-page {
+  padding-top: 32px;
+  padding-bottom: 48px;
+}
+
+.pasang-page h1 {
+  margin: 6px 0 10px;
+}
+
+.pasang-steps {
+  padding-left: 18px;
+  line-height: 1.7;
+}
+
+.pasang-steps li {
+  margin-bottom: 8px;
+}

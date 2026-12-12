@@ -4,27 +4,21 @@ const roku = require('./roku');
 const samsung = require('./samsung');
 const lg = require('./lg');
 const demoTv = require('./demo').tv;
-const demoAc = require('./demo').ac;
-const broadlinkAc = require('./ac-broadlink');
-const { forgetRemote } = require('./broadlink');
 
 /**
- * Daftar driver yang tersedia untuk dipilih di aplikasi.
- * `kind` = 'tv' untuk remote TV, 'ac' untuk remote AC.
+ * Daftar driver remote TV yang tersedia.
+ * `kind` selalu 'tv' karena aplikasi ini khusus remote TV.
  */
 const drivers = {
   roku,
   samsung,
   lg,
-  demo_tv: demoTv,
-  broadlink: broadlinkAc,
-  demo_ac: demoAc
+  demo_tv: demoTv
 };
 
 const ALIASES = {
   demo: demoTv.id,
-  'demo-tv': demoTv.id,
-  'demo-ac': demoAc.id
+  'demo-tv': demoTv.id
 };
 
 function get(id) {
@@ -44,7 +38,6 @@ function list() {
 }
 
 function forget(id) {
-  forgetRemote(id);
   for (const driver of Object.values(drivers)) {
     if (typeof driver.forget === 'function') {
       try {

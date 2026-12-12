@@ -4,9 +4,7 @@ const { config } = require('./config');
 const store = require('./store');
 const drivers = require('./drivers');
 const { discover } = require('./discovery');
-const { randomId, sleep, sendJson, sendError, readJson, cleanText, cleanHost, normalizeMac, lanAddresses } = require('./util');
-
-const learnJobs = new Map();
+const { randomId, sendJson, sendError, readJson, cleanText, cleanHost, normalizeMac, lanAddresses } = require('./util');
 
 const ctx = {
   get: (id) => store.get(id),
@@ -14,14 +12,7 @@ const ctx = {
 };
 
 function deviceView(device) {
-  const view = store.publicDevice(device);
-  if (view.kind === 'ac') {
-    view.codes = undefined;
-    view.buttons = undefined;
-    view.learnedStates = Object.keys(device.codes || {}).filter((key) => !key.startsWith('btn:'));
-    view.buttonLabels = Object.keys(device.buttons || {});
-  }
-  return view;
+  return store.publicDevice(device);
 }
 
 function snapshot() {
@@ -30,7 +21,9 @@ function snapshot() {
     app: { name: config.appName, version: config.version },
     hub: {
       port: config.port,
-      addresses: lanAddresses().map((entry) => `http://${entry.address}:${config.port}`)
+      scheme: config.scheme,
+      secure: config.httpsActive,
+      addresses: lanAddresses().map((entry) => `${config.scheme}://${entry.address}:${config.port}`)
     },
     preferences: store.preferencesRef,
     devices: store.list().map(deviceView),
@@ -42,18 +35,15 @@ function validateNewDevice(body) {
   const driver = drivers.get(String(body.driver || ''));
   if (!driver) throw Object.assign(new Error('Driver tidak dikenal'), { status: 400 });
 
-  const kind = body.kind === 'ac' || body.kind === 'tv' ? body.kind : driver.kind;
-  if (kind !== driver.kind) throw Object.assign(new Error('Jenis perangkat tidak cocok dengan driver'), { status: 400 });
+  const kind = 'tv';
+  if (driver.kind !== kind) throw Object.assign(new Error('Driver ini bukan driver TV'), { status: 400 });
 
   const name = cleanText(body.name, 40) || driver.label;
   const demo = driver.id.startsWith('demo_');
   const host = demo ? '' : cleanHost(body.host);
-  if (!demo && !host) throw Object.assign(new Error('Alamat IP perangkat wajib diisi'), { status: 400 });
+  if (!demo && !host) throw Object.assign(new Error('Alamat IP TV wajib diisi'), { status: 400 });
 
   const mac = normalizeMac(body.mac);
-  if (driver.id === 'broadlink' && !mac) {
-    throw Object.assign(new Error('MAC address Broadlink wajib diisi (bisa dari hasil pencarian)'), { status: 400 });
-  }
 
   const device = {
     id: randomId('dev'),
@@ -71,91 +61,7 @@ function validateNewDevice(body) {
     updatedAt: new Date().toISOString()
   };
 
-  if (kind === 'ac') {
-    device.state = { power: false, mode: 'cool', temp: 24, fan: 'auto' };
-    device.codes = {};
-    device.buttons = {};
-  }
   return device;
-}
-
-function startLearn(device, target) {
-  const driver = drivers.get(device.driver);
-  if (typeof driver.beginLearn !== 'function') {
-    throw Object.assign(new Error('Driver ini tidak mendukung perekaman kode'), { status: 400 });
-  }
-
-  const key = typeof driver.learnKey === 'function'
-    ? driver.learnKey(target)
-    : `learn:${Date.now()}`;
-  const label = typeof driver.targetLabel === 'function' ? driver.targetLabel(target) : 'Kode IR';
-  const previous = learnJobs.get(device.id);
-  if (previous) previous.status = 'cancelled';
-
-  const job = {
-    id: randomId('job'),
-    deviceId: device.id,
-    status: 'waiting',
-    key,
-    label,
-    target,
-    startedAt: Date.now()
-  };
-  learnJobs.set(device.id, job);
-
-  (async () => {
-    try {
-      await driver.beginLearn(device, target, ctx);
-      const deadline = Date.now() + config.learnMs;
-      while (Date.now() < deadline) {
-        if (learnJobs.get(device.id) !== job) return;
-        const code = await driver.pollLearn(device, ctx);
-        if (code) {
-          if (target.type === 'button') {
-            const labelText = cleanText(target.label, 24);
-            const buttons = { ...(device.buttons || {}), [labelText]: code };
-            store.update(device.id, { buttons });
-          } else {
-            const codes = { ...(device.codes || {}), [key]: code };
-            const next = { codes };
-            if (target.type === 'off') {
-              next.state = { ...device.state, power: false };
-            } else if (target.type === 'state' && target.state) {
-              next.state = { ...device.state, ...target.state, power: true };
-            }
-            store.update(device.id, next);
-          }
-          job.status = 'captured';
-          job.code = code;
-          job.finishedAt = Date.now();
-          return;
-        }
-        await sleep(700);
-      }
-      job.status = 'timeout';
-      job.finishedAt = Date.now();
-    } catch (err) {
-      job.status = 'error';
-      job.error = err.message;
-      job.finishedAt = Date.now();
-    }
-  })();
-
-  return job;
-}
-
-function jobView(job) {
-  if (!job) return null;
-  return {
-    id: job.id,
-    status: job.status,
-    key: job.key,
-    label: job.label,
-    target: job.target,
-    error: job.error || '',
-    hasCode: Boolean(job.code),
-    elapsedMs: Date.now() - job.startedAt
-  };
 }
 
 async function handle(req, res, url) {
@@ -194,7 +100,6 @@ async function handle(req, res, url) {
     const body = await readJson(req, config.maxJsonBytes);
     const patch = {};
     if (typeof body.tvId === 'string') patch.tvId = body.tvId.slice(0, 40);
-    if (typeof body.acId === 'string') patch.acId = body.acId.slice(0, 40);
     if (['dark', 'light'].includes(body.theme)) patch.theme = body.theme;
     const preferences = store.preferences(patch);
     return sendJson(res, 200, { ok: true, preferences });
@@ -212,8 +117,7 @@ async function handle(req, res, url) {
     store.add(device);
 
     const preferences = { ...store.preferencesRef };
-    if (device.kind === 'tv' && !preferences.tvId) preferences.tvId = device.id;
-    if (device.kind === 'ac' && !preferences.acId) preferences.acId = device.id;
+    if (!preferences.tvId) preferences.tvId = device.id;
     store.preferences(preferences);
 
     return sendJson(res, 201, { ok: true, device: deviceView(device) });
@@ -245,7 +149,6 @@ async function handle(req, res, url) {
     }
 
     if (!sub && method === 'DELETE') {
-      learnJobs.delete(id);
       drivers.forget(id);
       store.remove(id);
       return sendJson(res, 200, { ok: true });
@@ -262,14 +165,6 @@ async function handle(req, res, url) {
         const result = await driver.command(device, body.action, body, ctx);
         return sendJson(res, 200, { ok: true, ...result });
       } catch (err) {
-        if (err.code === 'NEED_LEARN') {
-          return sendJson(res, 409, {
-            ok: false,
-            error: err.message,
-            code: 'NEED_LEARN',
-            learn: err.learn || null
-          });
-        }
         return sendError(res, 502, err.message || 'Perintah gagal');
       }
     }
@@ -299,97 +194,6 @@ async function handle(req, res, url) {
       }
     }
 
-    if (sub === 'learn' && method === 'POST') {
-      const body = await readJson(req, config.maxJsonBytes);
-      const target = body.target || { type: 'state', state: device.state };
-      try {
-        const job = startLearn(device, target);
-        return sendJson(res, 202, { ok: true, job: jobView(job) });
-      } catch (err) {
-        return sendError(res, err.status || 400, err.message);
-      }
-    }
-
-    if (sub === 'learn' && method === 'GET') {
-      const job = learnJobs.get(id);
-      if (!job) return sendJson(res, 200, { ok: true, job: null });
-      return sendJson(res, 200, { ok: true, job: jobView(job) });
-    }
-
-    if (sub === 'learn' && method === 'DELETE') {
-      const job = learnJobs.get(id);
-      if (job && job.status === 'waiting') job.status = 'cancelled';
-      learnJobs.delete(id);
-      return sendJson(res, 200, { ok: true });
-    }
-
-    if (sub === 'codes' && method === 'DELETE') {
-      const key = url.searchParams.get('key') || '';
-      const codes = { ...(device.codes || {}) };
-      const buttons = { ...(device.buttons || {}) };
-      let removed = false;
-      if (codes[key]) {
-        delete codes[key];
-        removed = true;
-      } else if (key.startsWith('btn:')) {
-        const label = key.slice(4);
-        if (buttons[label]) {
-          delete buttons[label];
-          removed = true;
-        }
-      }
-      store.update(id, { codes, buttons });
-      return sendJson(res, 200, { ok: true, removed });
-    }
-
-    if (sub === 'export' && method === 'GET') {
-      const payload = {
-        app: 'SatuRemote',
-        version: 1,
-        exportedAt: new Date().toISOString(),
-        device: {
-          name: device.name,
-          driver: device.driver,
-          devtype: device.devtype,
-          model: device.model
-        },
-        codes: device.codes || {},
-        buttons: device.buttons || {}
-      };
-      const body = Buffer.from(JSON.stringify(payload, null, 2));
-      res.writeHead(200, {
-        'Content-Type': 'application/json; charset=utf-8',
-        'Content-Disposition': `attachment; filename="saturemote-${id}.json"`,
-        'Content-Length': body.length,
-        'Cache-Control': 'no-store'
-      });
-      return res.end(body);
-    }
-
-    if (sub === 'import' && method === 'POST') {
-      const body = await readJson(req, config.maxJsonBytes);
-      if (!body || typeof body !== 'object') return sendError(res, 400, 'Berkas tidak valid');
-      const incomingCodes = body.codes && typeof body.codes === 'object' && !Array.isArray(body.codes)
-        ? body.codes
-        : {};
-      const incomingButtons = body.buttons && typeof body.buttons === 'object' && !Array.isArray(body.buttons)
-        ? body.buttons
-        : {};
-      const codes = { ...(device.codes || {}), ...incomingCodes };
-      const buttons = { ...(device.buttons || {}), ...incomingButtons };
-      for (const [key, value] of Object.entries(codes)) {
-        if (typeof value !== 'string' || value.length > 4000) delete codes[key];
-      }
-      for (const [key, value] of Object.entries(buttons)) {
-        if (typeof value !== 'string' || value.length > 4000) delete buttons[key];
-      }
-      store.update(id, { codes, buttons });
-      return sendJson(res, 200, {
-        ok: true,
-        codes: Object.keys(codes).length,
-        buttons: Object.keys(buttons).length
-      });
-    }
 
     return sendError(res, 404, 'Endpoint tidak ditemukan');
   }

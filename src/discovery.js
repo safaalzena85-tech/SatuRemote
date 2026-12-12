@@ -5,11 +5,10 @@ const { config } = require('./config');
 const { lanAddresses, hostsInSubnet, normalizeMac, sleep } = require('./util');
 const { ssdpSearch, fetchDescription, guessDriverFromSsid } = require('./ssdp');
 const { scanPorts } = require('./wol');
-const { scanBroadlink } = require('./drivers/broadlink');
 
 /**
- * Pencarian perangkat: SSDP (Roku/Samsung/LG), broadcast Broadlink,
- * dan pemindaian port pada subnet lokal sebagai cadangan.
+ * Pencarian TV: SSDP (Roku/Samsung/LG) dan pemindaian port pada subnet
+ * lokal sebagai cadangan.
  */
 
 function httpGet({ host, port, path, timeout = 2200 }) {
@@ -124,11 +123,7 @@ async function discover({ scan = true, timeout = config.discoverMs } = {}) {
     );
   })();
 
-  const broadlinkTask = scanBroadlink({ timeout: Math.min(3000, timeout) }).then((list) => {
-    for (const item of list) add(item);
-  });
-
-  await Promise.allSettled([ssdpTask, broadlinkTask]);
+  await Promise.allSettled([ssdpTask]);
 
   if (scan && Date.now() < deadline) {
     const hosts = [];

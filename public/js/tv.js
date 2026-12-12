@@ -190,7 +190,7 @@ async function pickSource(app, device) {
 
 export function renderTv(root, app) {
   const devices = app.tvDevices();
-  const active = app.active('tv');
+  const active = app.active();
   const driver = active ? app.driverOf(active) : null;
 
   if (!devices.length) {
@@ -226,7 +226,7 @@ export function renderTv(root, app) {
 
     const selected = target.dataset.select;
     if (selected) {
-      await app.select('tv', selected);
+      await app.select(selected);
       return;
     }
 

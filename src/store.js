@@ -5,14 +5,14 @@ const path = require('node:path');
 const { config } = require('./config');
 
 /**
- * Penyimpanan sederhana berbasis JSON. Semua perangkat, kode IR yang sudah
- * direkam, dan preferensi disimpan di data/devices.json.
+ * Penyimpanan sederhana berbasis JSON. Semua TV dan preferensi disimpan di
+ * data/devices.json.
  */
 
 const emptyState = () => ({
-  version: 1,
+  version: 2,
   devices: [],
-  preferences: { tvId: '', acId: '', theme: 'dark' }
+  preferences: { tvId: '', theme: 'dark' }
 });
 
 let state = emptyState();
@@ -21,12 +21,26 @@ function load() {
   try {
     const raw = fs.readFileSync(config.devicesFile, 'utf8');
     const parsed = JSON.parse(raw);
+    const devices = Array.isArray(parsed.devices) ? parsed.devices : [];
+    const tvDevices = devices.filter((device) => device && device.kind === 'tv');
+    const dropped = devices.length - tvDevices.length;
     state = {
       ...emptyState(),
       ...parsed,
-      devices: Array.isArray(parsed.devices) ? parsed.devices : []
+      version: 2,
+      devices: tvDevices
     };
-    state.preferences = { ...emptyState().preferences, ...(parsed.preferences || {}) };
+    state.preferences = {
+      tvId: typeof parsed.preferences?.tvId === 'string' ? parsed.preferences.tvId : '',
+      theme: parsed.preferences?.theme === 'light' ? 'light' : 'dark'
+    };
+    if (!state.devices.some((device) => device.id === state.preferences.tvId)) {
+      state.preferences.tvId = state.devices[0]?.id || '';
+    }
+    if (dropped > 0) {
+      console.warn(`[store] ${dropped} perangkat non-TV dihapus (aplikasi kini khusus remote TV).`);
+      save();
+    }
   } catch (err) {
     if (err.code !== 'ENOENT') {
       console.warn(`[store] Gagal membaca data: ${err.message}. Memakai data kosong.`);
@@ -70,8 +84,7 @@ function remove(id) {
   if (index === -1) return false;
   state.devices.splice(index, 1);
   const prefs = state.preferences;
-  if (prefs.tvId === id) prefs.tvId = '';
-  if (prefs.acId === id) prefs.acId = '';
+  if (prefs.tvId === id) prefs.tvId = state.devices[0]?.id || '';
   save();
   return true;
 }
@@ -84,14 +97,9 @@ function preferences(patch) {
 
 /** Data yang aman dikirim ke browser (tanpa token/pairing key). */
 function publicDevice(device) {
-  const { token, clientKey, ...rest } = device;
-  const codes = rest.codes || {};
-  const buttons = rest.buttons || {};
+  const { token, clientKey, codes, buttons, ...rest } = device;
   return {
     ...rest,
-    codes: undefined,
-    buttons,
-    codeCount: Object.keys(codes).length,
     paired: Boolean(token || clientKey)
   };
 }

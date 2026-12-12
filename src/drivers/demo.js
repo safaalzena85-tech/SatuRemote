@@ -1,11 +1,8 @@
 'use strict';
 
-const { sleep } = require('../util');
-const { learnKey, targetLabel } = require('./ac-broadlink');
-
 /**
- * Perangkat simulasi. Berguna untuk mencoba tampilan dan alur perekaman
- * kode sebelum hardware (Broadlink / TV) tersedia.
+ * TV simulasi. Berguna untuk mencoba tampilan dan alur sebelum TV asli
+ * tersambung. Tidak mengirim sinyal apa pun.
  */
 
 const demoState = new Map();
@@ -50,40 +47,4 @@ const tv = {
   }
 };
 
-const ac = {
-  id: 'demo_ac',
-  kind: 'ac',
-  label: 'AC demo',
-  hint: 'Perangkat simulasi dengan perekaman kode palsu (1,5 detik).',
-  needsMac: false,
-  learnKey,
-  targetLabel,
-  async test(device) {
-    return { ok: true, name: device.name, model: 'Demo AC 1 PK', paired: true };
-  },
-  async command(device, action, payload, ctx) {
-    if (action === 'button') {
-      return { ok: true, demo: true };
-    }
-    if (action !== 'set') throw new Error(`Aksi "${action}" tidak didukung AC demo`);
-    ctx.update(device.id, { state: { ...(device.state || {}), ...payload.state } });
-    return { ok: true, demo: true, state: { ...(device.state || {}), ...payload.state } };
-  },
-  async beginLearn(device, target, ctx) {
-    const job = demoState.get(`learn:${device.id}`) || {};
-    job.startedAt = Date.now();
-    job.target = target;
-    demoState.set(`learn:${device.id}`, job);
-    return true;
-  },
-  async pollLearn(device) {
-    const job = demoState.get(`learn:${device.id}`);
-    if (!job) return null;
-    if (Date.now() - job.startedAt < 1500) return null;
-    demoState.delete(`learn:${device.id}`);
-    const label = job.target?.label || job.target?.state?.mode || 'demo';
-    return Buffer.from(`DEMO-IR:${label}:${job.target?.state?.temp || 24}`, 'utf8').toString('base64');
-  }
-};
-
-module.exports = { tv, ac, sleep };
+module.exports = { tv };

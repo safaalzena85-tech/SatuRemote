@@ -1,17 +1,22 @@
 'use strict';
 
 /**
- * Uji regresi API SatuRemote.
+ * Uji regresi API SatuRemote (remote TV).
  * Jalankan hub lebih dulu, lalu:
  *   node tools/smoke-test.js
  *
- * Uji ini memakai perangkat demo dan Roku palsu (port 8060),
- * jadi tidak membutuhkan TV atau Broadlink sungguhan.
+ * Uji ini memakai TV demo dan Roku palsu (port 8060),
+ * jadi tidak membutuhkan TV sungguhan.
  */
 
+const fs = require('node:fs');
 const { start: startFakeRoku } = require('./fake-roku');
+const { config } = require('../src/config');
 
-const BASE = process.env.BASE_URL || `http://127.0.0.1:${process.env.PORT || 4100}`;
+const port = process.env.PORT || config.port;
+const secure = !process.env.BASE_URL && fs.existsSync(config.certFile) && fs.existsSync(config.certKeyFile);
+const BASE = process.env.BASE_URL || `${secure ? 'https' : 'http'}://127.0.0.1:${port}`;
+if (BASE.startsWith('https')) process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0';
 
 let passed = 0;
 let failed = 0;
@@ -48,19 +53,8 @@ async function addDevice(payload) {
   return result;
 }
 
-async function waitForLearn(deviceId, { timeout = 9000 } = {}) {
-  const started = Date.now();
-  while (Date.now() - started < timeout) {
-    const result = await call(`/api/devices/${deviceId}/learn`);
-    const job = result.data?.job;
-    if (job && ['captured', 'timeout', 'error'].includes(job.status)) return job;
-    await new Promise((resolve) => setTimeout(resolve, 400));
-  }
-  return null;
-}
-
 async function main() {
-  console.log(`\nSatuRemote smoke test — ${BASE}\n`);
+  console.log(`\nSatuRemote TV smoke test — ${BASE}\n`);
 
   const fakeRoku = await startFakeRoku({ port: 8060 }).catch(() => null);
   if (fakeRoku) console.log('  (Roku palsu aktif di 127.0.0.1:8060)\n');
@@ -69,7 +63,8 @@ async function main() {
   check('health merespons', health.status === 200 && health.data?.ok === true, JSON.stringify(health.data));
 
   const state = await call('/api/state');
-  check('state berisi daftar driver', state.status === 200 && Array.isArray(state.data?.drivers) && state.data.drivers.length >= 6);
+  check('state berisi daftar driver TV', state.status === 200 && Array.isArray(state.data?.drivers) && state.data.drivers.length >= 4);
+  check('tidak ada driver AC', (state.data?.drivers || []).every((driver) => driver.kind === 'tv'));
 
   const demoName = `TV Uji ${Date.now()}`;
   const demo = await addDevice({ kind: 'tv', driver: 'demo_tv', name: demoName });
@@ -85,64 +80,17 @@ async function main() {
   const test = await call(`/api/devices/${tvId}/test`, { method: 'POST' });
   check('uji TV demo', test.status === 200 && test.data?.ok === true);
 
-  const acName = `AC Uji ${Date.now()}`;
-  const ac = await addDevice({ kind: 'ac', driver: 'demo_ac', name: acName });
-  check('tambah AC demo', ac.status === 201 && ac.data?.device?.kind === 'ac');
-  const acId = ac.data?.device?.id;
-
-  const power = await call(`/api/devices/${acId}/command`, {
+  const rejectedAc = await call('/api/devices', {
     method: 'POST',
-    body: { action: 'set', state: { power: true, mode: 'cool', temp: 24, fan: 'auto' } }
+    body: { kind: 'ac', driver: 'demo_ac', name: 'AC Lama' }
   });
-  check('AC demo menyala', power.status === 200 && power.data?.state?.power === true);
-
-  const learn = await call(`/api/devices/${acId}/learn`, {
-    method: 'POST',
-    body: { target: { type: 'state', state: { mode: 'cool', temp: 22, fan: 'low' } } }
-  });
-  check('mulai rekam kode AC', learn.status === 202 && learn.data?.job?.status === 'waiting');
-  const job = await waitForLearn(acId);
-  check('kode AC terekam', job?.status === 'captured' && job?.hasCode, job?.status);
-
-  const buttonLearn = await call(`/api/devices/${acId}/learn`, {
-    method: 'POST',
-    body: { target: { type: 'button', label: 'Swing' } }
-  });
-  check('mulai rekam tombol tambahan', buttonLearn.status === 202);
-  const buttonJob = await waitForLearn(acId);
-  check('tombol Swing terekam', buttonJob?.status === 'captured');
-
-  const refreshed = await call('/api/state');
-  const acView = refreshed.data?.devices?.find((device) => device.id === acId);
-  check('kode tersimpan di perangkat', (acView?.learnedStates || []).includes('cool:22:low'));
-  check('tombol tambahan tersimpan', (acView?.buttonLabels || []).includes('Swing'));
-
-  const pressButton = await call(`/api/devices/${acId}/command`, {
-    method: 'POST',
-    body: { action: 'button', label: 'Swing' }
-  });
-  check('tombol tambahan bisa dipakai', pressButton.status === 200);
-
-  const exportResponse = await fetch(`${BASE}/api/devices/${acId}/export`);
-  const exported = await exportResponse.json().catch(() => ({}));
-  check('ekspor kode AC', exportResponse.status === 200 && exported?.codes?.['cool:22:low']);
-
-  const imported = await call(`/api/devices/${acId}/import`, {
-    method: 'POST',
-    body: { codes: { 'cool:23:auto': 'QUJDRA==' }, buttons: { Turbo: 'QUJDRA==' } }
-  });
-  check('impor kode AC', imported.status === 200 && imported.data?.codes >= 2);
-
-  const removed = await call(`/api/devices/${acId}/codes?key=${encodeURIComponent('cool:23:auto')}`, {
-    method: 'DELETE'
-  });
-  check('hapus kode AC', removed.status === 200 && removed.data?.removed === true);
+  check('driver AC ditolak', rejectedAc.status === 400);
 
   const prefs = await call('/api/preferences', {
     method: 'POST',
-    body: { tvId, acId, theme: 'dark' }
+    body: { tvId, theme: 'dark' }
   });
-  check('simpan preferensi', prefs.status === 200 && prefs.data?.preferences?.acId === acId);
+  check('simpan preferensi', prefs.status === 200 && prefs.data?.preferences?.tvId === tvId);
 
   if (fakeRoku) {
     const roku = await addDevice({ kind: 'tv', driver: 'roku', name: 'Roku Palsu', host: '127.0.0.1' });
@@ -180,6 +128,7 @@ async function main() {
 
   const discovery = await call('/api/discover', { method: 'POST', body: { scan: false, timeout: 1200 } });
   check('discovery tidak error', discovery.status === 200 && Array.isArray(discovery.data?.devices));
+  check('discovery hanya TV', (discovery.data?.devices || []).every((entry) => entry.kind === 'tv'));
 
   const missing = await call('/api/devices/tidak_ada/command', { method: 'POST', body: { action: 'key', key: 'home' } });
   check('perangkat tidak dikenal → 404', missing.status === 404);
@@ -188,7 +137,7 @@ async function main() {
     await call(`/api/devices/${id}`, { method: 'DELETE' });
   }
   const finalState = await call('/api/state');
-  check('bersih-bersih perangkat uji', !(finalState.data?.devices || []).some((device) => device.name.startsWith('TV Uji') || device.name.startsWith('AC Uji') || device.name === 'Roku Palsu'));
+  check('bersih-bersih perangkat uji', !(finalState.data?.devices || []).some((device) => device.name.startsWith('TV Uji') || device.name === 'Roku Palsu'));
 
   if (fakeRoku) await fakeRoku.close();
 

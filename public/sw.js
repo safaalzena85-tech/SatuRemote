@@ -1,7 +1,7 @@
 /* SatuRemote service worker — shell cache agar aplikasi tetap terbuka tanpa jaringan */
 'use strict';
 
-const VERSION = 'saturemote-v3';
+const VERSION = 'saturemote-tv-v5';
 const SHELL = [
   '/',
   '/index.html',
@@ -10,7 +10,6 @@ const SHELL = [
   '/js/api.js',
   '/js/ui.js',
   '/js/tv.js',
-  '/js/ac.js',
   '/js/devices.js',
   '/js/info.js',
   '/js/vendor/qrcode.js',
@@ -49,6 +48,7 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (url.origin !== location.origin) return;
   if (url.pathname.startsWith('/api/')) return;
+  if (url.pathname === '/ca.crt' || url.pathname === '/pasang') return;
 
   event.respondWith(
     (async () => {

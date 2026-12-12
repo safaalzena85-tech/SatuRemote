@@ -1,21 +1,12 @@
-import { icon, esc, toast, deviceChips } from './ui.js';
-
-function kindIcon(device) {
-  return device.kind === 'tv' ? 'tv' : 'snow';
-}
-
-function foundIcon(entry) {
-  if (entry.kind === 'ac') return 'snow';
-  return 'tv';
-}
+import { icon, esc, toast } from './ui.js';
 
 function deviceCard(device, app) {
   const driver = app.driverOf(device);
-  const isActive = app.active(device.kind)?.id === device.id;
+  const isActive = app.active()?.id === device.id;
   const canPair = ['samsung', 'lg'].includes(device.driver);
   return `
     <div class="device-card">
-      <div class="device-icon ${device.kind}">${icon(kindIcon(device), 22)}</div>
+      <div class="device-icon tv">${icon('tv', 22)}</div>
       <div class="device-main">
         <div class="device-title">
           <strong>${esc(device.name)}</strong>
@@ -24,7 +15,7 @@ function deviceCard(device, app) {
         <div class="device-meta">
           <span>${esc(driver?.label || device.driver)}</span>
           ${device.host ? `<span>${esc(device.host)}</span>` : '<span>simulasi</span>'}
-          ${device.kind === 'ac' ? `<span>${device.codeCount || 0} kode</span>` : ''}
+          ${device.paired ? '<span>terpasang</span>' : ''}
         </div>
         <div class="device-actions">
           <button class="btn tiny" data-use="${device.id}">Buka</button>
@@ -45,7 +36,7 @@ export function renderDevices(root, app) {
 
   root.innerHTML = `
     <section class="page-head">
-      <div><p class="eyebrow">Hub</p><h1>Perangkat</h1></div>
+      <div><p class="eyebrow">Hub</p><h1>TV</h1></div>
       <span class="count">${app.devices.length} terdaftar</span>
     </section>
 
@@ -53,23 +44,23 @@ export function renderDevices(root, app) {
       <div class="card-head">
         <div>
           <h2>Cari di jaringan</h2>
-          <p class="muted small">Roku, Samsung, LG, dan Broadlink di Wi-Fi yang sama</p>
+          <p class="muted small">Roku, Samsung, dan LG di Wi-Fi yang sama</p>
         </div>
         <button class="btn ${scanning ? 'ghost' : 'primary'}" data-action="scan" ${scanning ? 'disabled' : ''}>
           ${scanning ? '<span class="spinner small"></span> Mencari…' : `${icon('scan', 16)} Pindai`}
         </button>
       </div>
       ${scanning
-        ? `<div class="scan-progress"><div class="scan-bar"></div><p class="muted small">Memindai perangkat dan port jaringan. Bisa sampai 10 detik.</p></div>`
+        ? `<div class="scan-progress"><div class="scan-bar"></div><p class="muted small">Memindai TV dan port jaringan. Bisa sampai 10 detik.</p></div>`
         : scan.length
           ? `<div class="found-list">
               ${scan
                 .map(
                   (entry, index) => `
                 <div class="found-item">
-                  <div class="device-icon ${entry.kind}">${icon(foundIcon(entry), 20)}</div>
+                  <div class="device-icon tv">${icon('tv', 20)}</div>
                   <div class="found-info">
-                    <strong>${esc(entry.name || entry.model || 'Perangkat')}</strong>
+                    <strong>${esc(entry.name || entry.model || 'TV')}</strong>
                     <small>${esc(entry.model || entry.driver)} · ${esc(entry.host)}</small>
                   </div>
                   <button class="btn small ${known(entry) ? 'ghost' : 'primary'}" data-add-found="${index}" ${known(entry) ? 'disabled' : ''}>
@@ -79,17 +70,17 @@ export function renderDevices(root, app) {
                 )
                 .join('')}
             </div>`
-          : `<p class="muted small">Tekan pindai untuk mencari perangkat. Pastikan HP, hub, dan perangkat ada di jaringan yang sama.</p>`}
+          : `<p class="muted small">Tekan pindai untuk mencari TV. Pastikan HP, hub, dan TV ada di jaringan yang sama.</p>`}
     </div>
 
     <div class="card">
       <div class="card-head">
-        <div><h2>Perangkat terdaftar</h2><p class="muted small">Hub menyimpan kode IR dan izin pairing di sini</p></div>
+        <div><h2>TV terdaftar</h2><p class="muted small">Hub menyimpan izin pairing di sini</p></div>
         <button class="btn small ghost" data-action="manual">${icon('plus', 16)} Manual</button>
       </div>
       ${app.devices.length
         ? `<div class="device-list">${app.devices.map((device) => deviceCard(device, app)).join('')}</div>`
-        : '<p class="muted small">Belum ada perangkat. Coba mode demo dari tombol manual, atau pindai jaringan.</p>'}
+        : '<p class="muted small">Belum ada TV. Coba mode demo dari tombol manual, atau pindai jaringan.</p>'}
     </div>
 
     <div class="card subtle-card">
@@ -111,7 +102,7 @@ export function renderDevices(root, app) {
     const selectId = target.dataset.select;
     if (selectId) {
       const device = app.devices.find((item) => item.id === selectId);
-      if (device) await app.select(device.kind, device.id);
+      if (device) await app.select(device.id);
       return;
     }
 
@@ -121,7 +112,7 @@ export function renderDevices(root, app) {
       return;
     }
     if (action === 'manual') {
-      app.openManualAdd('tv');
+      app.openManualAdd();
       return;
     }
 
@@ -130,17 +121,15 @@ export function renderDevices(root, app) {
       const entry = scan[Number(addIndex)];
       if (!entry) return;
       const device = await app.addDevice({
-        kind: entry.kind,
+        kind: 'tv',
         driver: entry.driver,
         name: entry.name,
         host: entry.host,
         port: entry.port,
         mac: entry.mac,
-        devtype: entry.devtype,
-        variant: entry.variant,
         model: entry.model
       });
-      if (device) app.setTab(device.kind === 'tv' ? 'tv' : 'ac');
+      if (device) app.setTab('tv');
       return;
     }
 
@@ -176,8 +165,8 @@ export function renderDevices(root, app) {
     if (useId) {
       const device = app.devices.find((item) => item.id === useId);
       if (!device) return;
-      await app.select(device.kind, device.id);
-      app.setTab(device.kind === 'tv' ? 'tv' : 'ac');
+      await app.select(device.id);
+      app.setTab('tv');
     }
   };
 

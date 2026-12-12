@@ -1,5 +1,5 @@
 @echo off
-title SatuRemote - Hub Remote TV & AC
+title SatuRemote - Hub Remote TV
 cd /d "%~dp0"
 
 where node >nul 2>nul

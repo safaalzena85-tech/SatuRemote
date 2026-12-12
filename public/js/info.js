@@ -12,14 +12,18 @@ function isLanHost(host) {
 
 function hubUrls(app) {
   const list = [];
+  const add = (url) => {
+    const httpUrl = (url || '').replace(/^https:/, 'http:');
+    if (httpUrl && !list.includes(httpUrl)) list.push(httpUrl);
+  };
+  for (const address of app.snapshot?.hub?.addresses || []) add(address);
   try {
     const host = location.hostname;
-    if (host !== 'localhost' && host !== '127.0.0.1' && isLanHost(host)) list.push(location.origin);
+    if (host !== 'localhost' && host !== '127.0.0.1' && isLanHost(host)) add(location.origin);
   } catch {
     /* ignore */
   }
-  for (const address of app.snapshot?.hub?.addresses || []) list.push(address);
-  return [...new Set(list)];
+  return list;
 }
 
 function qrDataUrl(url) {
@@ -66,9 +70,11 @@ export function renderInfo(root, app) {
   const primary = urls[0] || location.origin;
   const qr = qrDataUrl(primary);
   const otherUrls = urls.filter((url) => url !== primary);
-  const snapshot = app.snapshot;
-  const version = snapshot?.app?.version || '1.0.0';
+  const version = app.snapshot?.app?.version || '1.0.0';
   const devices = app.devices;
+  const secure = location.protocol === 'https:';
+  const httpsReady = Boolean(app.snapshot?.hub?.secure);
+  const httpsUrl = (app.snapshot?.hub?.addresses?.[0] || primary).replace(/^http:/, 'https:');
 
   root.innerHTML = `
     <section class="page-head">
@@ -79,17 +85,16 @@ export function renderInfo(root, app) {
     <div class="card hero-card">
       <div class="hero-mark">${icon('tv', 30)}</div>
       <h2>SatuRemote</h2>
-      <p>Remote TV dan AC dalam satu aplikasi yang bisa dipasang di HP. Berjalan di jaringan lokal, tanpa akun, tanpa cloud.</p>
+      <p>Remote TV untuk HP. Mengendalikan Roku, Samsung, dan LG lewat Wi-Fi rumah, tanpa akun dan tanpa cloud.</p>
       <div class="hero-stats">
-        <div><strong>${devices.length}</strong><span>perangkat</span></div>
-        <div><strong>${devices.filter((device) => device.kind === 'tv').length}</strong><span>TV</span></div>
-        <div><strong>${devices.filter((device) => device.kind === 'ac').length}</strong><span>AC</span></div>
+        <div><strong>${devices.length}</strong><span>TV terdaftar</span></div>
+        <div><strong>${devices.filter((device) => device.paired).length}</strong><span>terpasang</span></div>
       </div>
     </div>
 
     <div class="card wap-card">
       <h2>Buka di HP</h2>
-      <p class="muted small">Tidak perlu instal aplikasi. Cukup buka alamat hub di browser HP yang tersambung ke Wi-Fi yang sama. Scan kode QR di bawah dengan kamera HP.</p>
+      <p class="muted small">Tidak perlu kabel. Buka alamat hub di browser HP yang tersambung ke Wi-Fi yang sama, atau scan kode QR di bawah dengan kamera HP.</p>
       <div class="wap-grid">
         ${qr ? `<div class="wap-qr"><img src="${qr}" alt="Kode QR untuk membuka SatuRemote di HP" width="200" height="200" /></div>` : ''}
         <div class="wap-links">
@@ -98,9 +103,22 @@ export function renderInfo(root, app) {
             <button type="button" class="wap-copy" data-copy="${esc(primary)}">Salin</button>
           </div>
           ${otherUrls.length ? `<ul class="wap-list">${otherUrls.map((url) => `<li><code>${esc(url)}</code><button type="button" class="wap-copy" data-copy="${esc(url)}">Salin</button></li>`).join('')}</ul>` : ''}
-          <p class="muted tiny">Ingin seperti aplikasi? Di Android pilih ⋮ → <em>Tambahkan ke layar utama</em>. Di iPhone ketuk Bagikan → <em>Tambahkan ke Layar Utama</em>.</p>
+          <p class="muted tiny">Alamat lain muncul bila komputer punya lebih dari satu jaringan.</p>
         </div>
       </div>
+    </div>
+
+    <div class="card">
+      <h2>Pasang di HP</h2>
+      ${secure
+        ? `<p class="muted small">Koneksi sudah aman (HTTPS). Di Chrome, buka menu browser lalu pilih <strong>Instal aplikasi</strong> / <em>Tambahkan ke layar utama</em>. Di iPhone, ketuk Bagikan → <em>Tambahkan ke Layar Utama</em>.</p>`
+        : httpsReady
+          ? `<p class="muted small">Hub sudah siap HTTPS, tetapi halaman ini dibuka lewat HTTP. Buka <code>${esc(httpsUrl)}</code> untuk mendapat tombol <strong>Instal aplikasi</strong>.</p>
+           <p class="muted small">Jika sertifikat lokal belum dipercaya, buka halaman pasang untuk mengunduhnya, lalu instal sebagai sertifikat CA di HP.</p>
+           <p><a class="btn primary" href="/pasang">Buka panduan pasang</a></p>`
+          : `<p class="muted small">Chrome hanya mengizinkan instal penuh lewat <strong>HTTPS</strong>. Saat ini hub dibuka lewat HTTP, jadi yang tersedia hanya "Buat pintasan".</p>
+           <p class="muted small">Aktifkan mode aman: jalankan <code>node tools/make-cert.js</code> di komputer, lalu buka alamat <strong>https</strong> di HP dan setujui sertifikat lokalnya. Setelah itu tombol <strong>Instal aplikasi</strong> akan muncul.</p>
+           <p class="muted tiny">Detail langkah ada di README bagian "Pasang di HP".</p>`}
     </div>
 
     <div class="card">
@@ -116,67 +134,37 @@ export function renderInfo(root, app) {
         </div>
         <div class="step-item">
           <span class="step-num">3</span>
-          <div><strong>TV lewat Wi-Fi, AC lewat IR</strong><p>TV pintar dikontrol langsung lewat protokolnya sendiri. AC memakai Broadlink untuk memancarkan infra merah.</p></div>
+          <div><strong>TV lewat Wi-Fi</strong><p>TV Roku, Samsung, dan LG dikontrol langsung lewat protokolnya sendiri. Tidak perlu alat tambahan.</p></div>
         </div>
       </div>
     </div>
 
     <div class="card">
-      <h2>Dukungan perangkat</h2>
+      <h2>Dukungan TV</h2>
       <ul class="support-list">
         <li>
           <span class="support-name">Roku TV / TCL Roku</span>
-          <span class="tag ok">tanpa hardware</span>
+          <span class="tag ok">siap pakai</span>
         </li>
         <li>
-          <span class="support-name">Samsung Smart TV (Tizen)</span>
-          <span class="tag ok">tanpa hardware</span>
+          <span class="support-name">Samsung Smart TV (Tizen 2015+)</span>
+          <span class="tag ok">siap pakai</span>
         </li>
         <li>
           <span class="support-name">LG Smart TV (webOS)</span>
-          <span class="tag ok">tanpa hardware</span>
-        </li>
-        <li>
-          <span class="support-name">AC semua merek</span>
-          <span class="tag warn">butuh Broadlink RM</span>
+          <span class="tag ok">siap pakai</span>
         </li>
         <li>
           <span class="support-name">Android TV / Google TV</span>
           <span class="tag muted">belum didukung</span>
         </li>
       </ul>
-      <p class="muted small">TV lain tetap bisa dikendalikan bila punya API lokal atau lewat jembatan IR Broadlink.</p>
-    </div>
-
-    <div class="card">
-      <h2>AC butuh Broadlink</h2>
-      <p class="muted small">Browser di HP tidak bisa memancarkan infra merah. Karena itu hub memakai Broadlink RM4 Mini / RM Pro (sekitar Rp200–350 ribu) yang diletakkan di ruangan yang sama dengan AC.</p>
-      <ol class="tips">
-        <li>Rekam kode dari remote AC asli: atur mode, suhu, dan kipas, lalu tekan tombol apa saja.</li>
-        <li>Ulangi untuk kombinasi yang biasa dipakai. Hub menyimpan tiap kombinasi sebagai kode IR.</li>
-        <li>Swing atau turbo bisa direkam sebagai tombol tambahan.</li>
-      </ol>
-      <p class="muted tiny">Kode IR berbeda untuk setiap model AC. Simpan cadangan lewat tombol ekspor di tab AC.</p>
-    </div>
-
-    <div class="card">
-      <h2>Pasang di HP</h2>
-      <div class="install-grid">
-        <div>
-          <strong>Android</strong>
-          <p>Buka di Chrome, lalu menu ⋮ → <em>Tambahkan ke layar utama</em> / <em>Instal aplikasi</em>.</p>
-        </div>
-        <div>
-          <strong>iPhone / iPad</strong>
-          <p>Buka di Safari, ketuk Bagikan → <em>Tambahkan ke Layar Utama</em>. Aktifkan mode standalone.</p>
-        </div>
-      </div>
-      <p class="muted tiny">Pemasangan penuh (service worker, offline) membutuhkan HTTPS. Untuk jaringan lokal, akses lewat HTTP tetap bisa dipasang sebagai pintasan.</p>
+      <p class="muted small">TV harus berada di Wi-Fi yang sama dengan hub. Untuk Samsung/LG, setujui dialog izin yang muncul di layar TV saat pertama kali dipasangkan.</p>
     </div>
 
     <div class="card">
       <h2>Keamanan</h2>
-      <p class="muted small">Hub hanya menerima akses dari alamat IP lokal dan tidak punya autentikasi. Siapa pun di Wi-Fi rumah bisa mengendalikan perangkat. Jangan buka hub ke internet tanpa lapisan keamanan tambahan.</p>
+      <p class="muted small">Hub hanya menerima akses dari alamat IP lokal dan tidak punya autentikasi. Siapa pun di Wi-Fi rumah bisa mengendalikan TV. Jangan buka hub ke internet tanpa lapisan keamanan tambahan.</p>
       <div class="kv">
         <span>Alamat hub</span>
         <code>${esc(location.origin)}</code>
@@ -187,7 +175,7 @@ export function renderInfo(root, app) {
       </div>
     </div>
 
-    <p class="footer-note">SatuRemote v${esc(version)} · dibuat untuk jaringan lokal rumah</p>`;
+    <p class="footer-note">SatuRemote v${esc(version)} · remote TV untuk jaringan lokal</p>`;
 
   root.onclick = (event) => {
     const copyButton = event.target.closest('[data-copy]');

@@ -1,7 +1,6 @@
 import { api } from './api.js';
 import { icon, toast, modal, confirmDialog, promptDialog, esc } from './ui.js';
 import { renderTv } from './tv.js';
-import { renderAc } from './ac.js';
 import { renderDevices } from './devices.js';
 import { renderInfo } from './info.js';
 
@@ -17,7 +16,7 @@ const state = {
   scanResult: []
 };
 
-const DRIVER_KINDS = { tv: ['roku', 'samsung', 'lg', 'demo_tv'], ac: ['broadlink', 'demo_ac'] };
+const TV_DRIVERS = ['roku', 'samsung', 'lg', 'demo_tv'];
 
 const app = {
   get snapshot() {
@@ -53,15 +52,12 @@ const app = {
   tvDevices() {
     return this.devices.filter((device) => device.kind === 'tv');
   },
-  acDevices() {
-    return this.devices.filter((device) => device.kind === 'ac');
-  },
   driverOf(device) {
-    return this.drivers.find((driver) => driver.id === device.driver) || null;
+    return this.drivers.find((driver) => driver.id === device?.driver) || null;
   },
-  active(kind) {
-    const list = kind === 'tv' ? this.tvDevices() : this.acDevices();
-    const preferred = kind === 'tv' ? state.snapshot?.preferences?.tvId : state.snapshot?.preferences?.acId;
+  active() {
+    const list = this.tvDevices();
+    const preferred = state.snapshot?.preferences?.tvId;
     return list.find((device) => device.id === preferred) || list[0] || null;
   },
   status(id) {
@@ -121,14 +117,12 @@ const app = {
       view.onclick = (event) => {
         if (event.target.closest('[data-action="retry"]')) this.refresh();
       };
-    } else if (state.tab === 'tv') {
-      renderTv(view, app);
-    } else if (state.tab === 'ac') {
-      renderAc(view, app);
     } else if (state.tab === 'devices') {
       renderDevices(view, app);
-    } else {
+    } else if (state.tab === 'info') {
       renderInfo(view, app);
+    } else {
+      renderTv(view, app);
     }
 
     document.querySelectorAll('[data-tab]').forEach((button) => {
@@ -142,17 +136,16 @@ const app = {
     state.lastTab = state.tab;
   },
   setTab(tab, { focusScan = false } = {}) {
-    if (!['tv', 'ac', 'devices', 'info'].includes(tab)) return;
+    if (!['tv', 'devices', 'info'].includes(tab)) return;
     state.tab = tab;
     state.focusScan = focusScan;
     location.hash = tab === 'tv' ? '' : `#${tab}`;
     this.render();
   },
-  async select(kind, id) {
+  async select(id) {
     if (!id) return;
     try {
-      const key = kind === 'tv' ? 'tvId' : 'acId';
-      const result = await api.preferences({ [key]: id });
+      const result = await api.preferences({ tvId: id });
       if (state.snapshot) state.snapshot.preferences = result.preferences;
       this.render();
     } catch (err) {
@@ -225,25 +218,24 @@ const app = {
       toast(err.message, 'error', 5000);
     }
   },
-  openAdd(kind = 'tv') {
-    const demo = kind === 'tv' ? 'demo_tv' : 'demo_ac';
+  openAdd() {
     modal.open({
-      title: 'Tambah perangkat',
+      title: 'Tambah TV',
       body: `
         <div class="add-options">
           <button class="option" data-add-mode="scan">
             <span class="option-icon">${icon('scan', 22)}</span>
-            <span><strong>Cari otomatis</strong><small>Pindai Wi-Fi untuk Roku, Samsung, LG, dan Broadlink</small></span>
+            <span><strong>Cari otomatis</strong><small>Pindai Wi-Fi untuk Roku, Samsung, dan LG</small></span>
             ${icon('chevron', 18)}
           </button>
           <button class="option" data-add-mode="manual">
             <span class="option-icon">${icon('link', 22)}</span>
-            <span><strong>Isi alamat manual</strong><small>Masukkan IP perangkat sendiri</small></span>
+            <span><strong>Isi alamat manual</strong><small>Masukkan IP TV sendiri</small></span>
             ${icon('chevron', 18)}
           </button>
           <button class="option" data-add-mode="demo">
             <span class="option-icon">${icon('sparkle', 22)}</span>
-            <span><strong>Coba mode demo</strong><small>Tambahkan TV dan AC simulasi</small></span>
+            <span><strong>Coba mode demo</strong><small>Tambahkan TV simulasi</small></span>
             ${icon('chevron', 18)}
           </button>
         </div>`,
@@ -258,25 +250,23 @@ const app = {
       if (!mode) return;
       modal.close();
       if (mode === 'scan') this.setTab('devices', { focusScan: true });
-      if (mode === 'manual') this.openManualAdd(kind);
+      if (mode === 'manual') this.openManualAdd();
       if (mode === 'demo') await this.addDemo();
     };
   },
-  openManualAdd(kind = 'tv') {
-    const options = DRIVER_KINDS[kind]
-      .map((id) => {
-        const driver = this.drivers.find((item) => item.id === id);
-        return driver ? `<option value="${esc(id)}">${esc(driver.label)}</option>` : '';
-      })
-      .join('');
+  openManualAdd() {
+    const options = TV_DRIVERS.map((id) => {
+      const driver = this.drivers.find((item) => item.id === id);
+      return driver ? `<option value="${esc(id)}">${esc(driver.label)}</option>` : '';
+    }).join('');
 
     modal.open({
-      title: 'Tambah manual',
+      title: 'Tambah TV manual',
       body: `
         <form id="manualForm" class="form" autocomplete="off">
           <label class="field">
-            <span>Nama perangkat</span>
-            <input name="name" type="text" placeholder="${kind === 'tv' ? 'TV Ruang Tamu' : 'AC Kamar'}" required />
+            <span>Nama TV</span>
+            <input name="name" type="text" placeholder="TV Ruang Tamu" required />
           </label>
           <label class="field">
             <span>Jenis driver</span>
@@ -287,20 +277,10 @@ const app = {
             <input name="host" type="text" inputmode="decimal" placeholder="192.168.1.20" />
           </label>
           <label class="field" data-mac-field hidden>
-            <span>MAC address (wajib untuk Broadlink)</span>
+            <span>MAC address (opsional, untuk menyalakan TV lewat Wi-Fi)</span>
             <input name="mac" type="text" placeholder="a1:b2:c3:d4:e5:f6" />
           </label>
-          <label class="field" data-broadlink-field hidden>
-            <span>Tipe Broadlink</span>
-            <select name="broadlinkType">
-              <option value="0x51da">RM4 Mini / RM4 Pro (baru)</option>
-              <option value="0x27c2">RM4 Mini / Pro (lama)</option>
-              <option value="0x273d">RM Pro+</option>
-              <option value="0x2712">RM Pro / RM2</option>
-              <option value="0x2737">RM Mini 3</option>
-            </select>
-          </label>
-          <p class="muted small">Menemukan IP sendiri? Lihat daftar perangkat di router, atau pakai tombol pindai.</p>
+          <p class="muted small">Belum tahu IP TV? Pakai tombol pindai. Alamat IP juga terlihat di menu jaringan TV atau daftar perangkat router.</p>
         </form>`,
       actions: [
         { label: 'Batal', onClick: () => modal.close() },
@@ -314,12 +294,11 @@ const app = {
             const data = new FormData(form);
             const driver = String(data.get('driver') || '');
             const payload = {
-              kind,
+              kind: 'tv',
               driver,
               name: String(data.get('name') || ''),
               host: String(data.get('host') || ''),
-              mac: String(data.get('mac') || ''),
-              devtype: driver === 'broadlink' ? parseInt(String(data.get('broadlinkType') || '0'), 16) : 0
+              mac: String(data.get('mac') || '')
             };
             modal.close();
             await this.addDevice(payload);
@@ -332,10 +311,8 @@ const app = {
     const syncFields = () => {
       const driver = form?.querySelector('[name="driver"]')?.value || '';
       const macField = form?.querySelector('[data-mac-field]');
-      const broadlinkField = form?.querySelector('[data-broadlink-field]');
       const hostField = form?.querySelector('[name="host"]');
-      if (macField) macField.hidden = !(driver === 'broadlink' || driver === 'samsung' || driver === 'lg');
-      if (broadlinkField) broadlinkField.hidden = driver !== 'broadlink';
+      if (macField) macField.hidden = !(driver === 'samsung' || driver === 'lg');
       if (hostField) hostField.required = !driver.startsWith('demo');
     };
     form?.querySelector('[name="driver"]')?.addEventListener('change', syncFields);
@@ -346,9 +323,9 @@ const app = {
       const result = await api.addDevice(payload);
       await this.refresh({ quiet: true });
       const device = this.devices.find((item) => item.id === result.device.id) || result.device;
-      await this.select(device.kind, device.id);
-      this.setTab(device.kind === 'tv' ? 'tv' : 'ac');
-      toast(result.existing ? 'Perangkat sudah ada' : `${device.name} ditambahkan`, 'success');
+      await this.select(device.id);
+      this.setTab('tv');
+      toast(result.existing ? 'TV sudah ada' : `${device.name} ditambahkan`, 'success');
       if (!result.existing && (device.driver === 'samsung' || device.driver === 'lg')) {
         setTimeout(() => this.pairDevice(device), 350);
       }
@@ -360,9 +337,7 @@ const app = {
   },
   async addDemo() {
     const tv = this.devices.find((device) => device.driver === 'demo_tv');
-    const ac = this.devices.find((device) => device.driver === 'demo_ac');
     if (!tv) await this.addDevice({ kind: 'tv', driver: 'demo_tv', name: 'TV Demo' });
-    if (!ac) await this.addDevice({ kind: 'ac', driver: 'demo_ac', name: 'AC Demo' });
     await this.refresh({ quiet: true });
     toast('Mode demo siap dipakai', 'success');
   },
@@ -374,7 +349,7 @@ const app = {
       const result = await api.discover({ scan: true });
       this.scanResult = result.devices || [];
       toast(
-        this.scanResult.length ? `${this.scanResult.length} perangkat ditemukan` : 'Tidak ada perangkat baru ditemukan',
+        this.scanResult.length ? `${this.scanResult.length} perangkat ditemukan` : 'Tidak ada TV baru ditemukan',
         this.scanResult.length ? 'success' : 'warn',
         3800
       );
@@ -399,8 +374,8 @@ const app = {
   },
   async removeDevice(device) {
     const yes = await confirmDialog(
-      'Hapus perangkat?',
-      `"${device.name}" akan dihapus beserta kode IR yang tersimpan di hub.`,
+      'Hapus TV?',
+      `"${device.name}" akan dihapus beserta data pairing yang tersimpan di hub.`,
       'Hapus'
     );
     if (!yes) return;
@@ -409,7 +384,7 @@ const app = {
       state.apps.delete(device.id);
       state.status.delete(device.id);
       await this.refresh({ quiet: true });
-      toast('Perangkat dihapus', 'success');
+      toast('TV dihapus', 'success');
     } catch (err) {
       toast(err.message, 'error');
     }
@@ -433,12 +408,40 @@ document.querySelectorAll('[data-tab]').forEach((button) => {
   button.addEventListener('click', () => app.setTab(button.dataset.tab));
 });
 
+let deferredPrompt = null;
+const installBtn = document.getElementById('installBtn');
+
+window.addEventListener('beforeinstallprompt', (event) => {
+  event.preventDefault();
+  deferredPrompt = event;
+  if (installBtn) installBtn.hidden = false;
+});
+
+installBtn?.addEventListener('click', async () => {
+  if (!deferredPrompt) return;
+  const prompt = deferredPrompt;
+  deferredPrompt = null;
+  installBtn.hidden = true;
+  prompt.prompt();
+  try {
+    await prompt.userChoice;
+  } catch {
+    /* noop */
+  }
+});
+
+window.addEventListener('appinstalled', () => {
+  deferredPrompt = null;
+  if (installBtn) installBtn.hidden = true;
+  toast('SatuRemote terpasang di HP', 'success');
+});
+
 document.getElementById('themeBtn')?.addEventListener('click', () => app.toggleTheme());
 document.getElementById('retryBtn')?.addEventListener('click', () => app.refresh());
 document.getElementById('offlineBanner')?.addEventListener('click', () => app.refresh());
 
 const hash = location.hash.replace('#', '');
-if (['tv', 'ac', 'devices', 'info'].includes(hash)) state.tab = hash;
+if (['tv', 'devices', 'info'].includes(hash)) state.tab = hash;
 
 window.addEventListener('hashchange', () => {
   const next = location.hash.replace('#', '') || 'tv';
@@ -447,7 +450,10 @@ window.addEventListener('hashchange', () => {
 
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js').catch(() => {});
+    navigator.serviceWorker
+      .register('/sw.js')
+      .then((registration) => registration.update().catch(() => {}))
+      .catch(() => {});
   });
 }
 

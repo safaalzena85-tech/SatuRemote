@@ -1,7 +1,7 @@
 {
-  "name": "SatuRemote — Remote TV & AC",
+  "name": "SatuRemote — Remote TV",
   "short_name": "SatuRemote",
-  "description": "Remote TV dan AC untuk HP: Roku, Samsung, LG, dan AC lewat Broadlink di jaringan lokal.",
+  "description": "Remote TV untuk HP: kendalikan Roku, Samsung, dan LG lewat Wi-Fi yang sama, tanpa akun dan tanpa cloud.",
   "lang": "id",
   "dir": "ltr",
   "start_url": "/",
@@ -39,9 +39,9 @@
       "description": "Buka remote TV"
     },
     {
-      "name": "Remote AC",
-      "url": "/#ac",
-      "description": "Buka remote AC"
+      "name": "Cari TV",
+      "url": "/#devices",
+      "description": "Cari dan atur TV"
     }
   ]
 }

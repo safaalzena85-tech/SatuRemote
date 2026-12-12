@@ -231,7 +231,7 @@ export function deviceChips(devices, activeId, kind) {
         .map(
           (device) => `
         <button class="chip ${device.id === activeId ? 'active' : ''}" data-select="${esc(device.id)}" data-kind="${esc(kind)}" role="tab" aria-selected="${device.id === activeId}">
-          ${icon(device.driver === 'demo_tv' || device.driver === 'demo_ac' ? 'sparkle' : kind === 'tv' ? 'tv' : 'snow', 16)}
+          ${icon(device.driver === 'demo_tv' ? 'sparkle' : 'tv', 16)}
           <span>${esc(device.name)}</span>
         </button>`
         )
